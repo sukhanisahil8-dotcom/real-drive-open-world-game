@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Real Drive: Open World City</title>
+<meta name="claude:search" content="Real Drive is a 3D open-world car driving game. Drive freely through a city with traffic and lights, or play timed driving and parking missions with stars. Touch steering wheel, pedals, gears and three cameras.">
+<style>
+:root{color-scheme:dark;--ink:#fff;--panel:#0d1524cc;--accent:#ffb020;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{margin:0;height:100%;overflow:hidden;background:#0d1524;color:var(--ink);font:15px system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+#wrap{position:relative;height:100%;touch-action:none}
+canvas{display:block}
+div[id],button{box-sizing:border-box}
+button,input{font:inherit;color:var(--ink);background:var(--panel);border:2px solid #fff6;border-radius:12px;padding:8px 12px;margin:3px}
+button{touch-action:none}
+#menu{position:absolute;inset:0;background:#0d1524e6;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:12px}
+#menu button{width:220px}
+h1{margin:0 0 8px;color:var(--accent)}
+#info{position:absolute;top:6px;left:6px;right:128px;background:var(--panel);padding:6px 8px;border-radius:10px}
+#map{position:absolute;top:6px;right:6px;border-radius:50%;background:var(--panel)}
+#top{position:absolute;top:122px;right:4px;display:flex;flex-direction:column}
+#wheel{position:absolute;left:10px;bottom:12px;width:130px;height:130px;border:14px solid #222c;border-radius:50%;outline:2px solid #fff8}
+#wheel:after{content:"";position:absolute;left:0;right:0;top:44px;height:14px;background:#222c}
+#pedals{position:absolute;right:6px;bottom:10px;display:flex;align-items:flex-end}
+#gas{height:120px;width:62px;background:#1c7c46cc}#brake{height:84px;width:66px;background:#a12b36cc}
+#gears{position:absolute;right:6px;bottom:142px}
+#dash{position:absolute;left:50%;bottom:170px;transform:translateX(-50%);background:var(--panel);padding:4px 12px;border-radius:10px;white-space:nowrap}
+[hidden]{display:none!important}
+</style><script src="/_aistudio-iframe.js?v=b4dec409"></script></head><body><div id="wrap">
+<div id="info"></div><canvas id="map" width="112" height="112"></canvas>
+<div id="top"><button id="cam">📷</button><button id="env">🌤️</button><button id="horn">📣</button><button id="pause">⏸</button></div>
+<div id="dash"></div>
+<div id="wheel" aria-label="Steering wheel"></div>
+<div id="gears"><button id="gear">D</button><button id="hand">✋</button></div>
+<div id="pedals"><button id="brake">Brake</button><button id="gas">Gas</button></div>
+<div id="menu"><h1>Real Drive</h1><p id="msg">Open world city</p>
+<input id="name" maxlength="16" placeholder="Your name" aria-label="Your name">
+<button id="play">Play mission</button><button id="free">Open world</button><button id="paint">Change car colour</button></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),T=THREE,R=Math.random;
+let save={name:'',level:1,xp:0,paint:0,stars:{}};
+try{Object.assign(save,JSON.parse(localStorage.getItem('realdrive')))}catch(e){}
+const store=()=>{try{localStorage.setItem('realdrive',JSON.stringify(save))}catch(e){}};
+const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,1.5));$('wrap').prepend(ren.domElement);
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(65,1,.5,1500);
+const hemi=new T.HemisphereLight(0xffffff,0x445544,.8),sun=new T.DirectionalLight(0xffffff,.8);sun.position.set(100,150,60);scene.add(hemi,sun);
+const size=()=>{const w=$('wrap').clientWidth,h=$('wrap').clientHeight;ren.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()};onresize=size;size();
+const mat=(c,o={})=>new T.MeshStandardMaterial(Object.assign({color:c,roughness:.7},o));
+const box=(w,h,d,m,x,y,z,p=scene)=>{const b=new T.Mesh(new T.BoxGeometry(w,h,d),m);b.position.set(x,y,z);p.add(b);return b};
+// city
+box(900,1,900,mat(0x5b8c4a),0,-.6,0);
+const road=mat(0x33363d,{roughness:.5}),line=mat(0xf2d04a),walk=mat(0xa7a9ad);
+for(let k=-300;k<=300;k+=100){box(20,.1,620,road,k,0,0);box(620,.1,20,road,0,.01,k);
+ for(let s=-295;s<300;s+=12){if(Math.abs(s-Math.round(s/100)*100)<14)continue;box(.4,.05,5,line,k,.09,s);box(5,.05,.4,line,s,.09,k)}}
+const win=document.createElement('canvas');win.width=win.height=64;const wg=win.getContext('2d');wg.fillStyle='#fff';wg.fillRect(0,0,64,64);wg.fillStyle='#456';for(let i=4;i<64;i+=16)for(let j=4;j<64;j+=12)wg.fillRect(i,j,9,7);
+const tex=new T.CanvasTexture(win);
+const solids=[],fronts=[0xd9c2a3,0x9fb6cc,0xc98b72,0xe4e4e4,0x8fa89a].map(c=>mat(c,{map:tex,emissive:0xffcc66,emissiveIntensity:0}));
+for(let x=-250;x<300;x+=100)for(let z=-250;z<300;z+=100){
+ box(80,.3,80,walk,x,.05,z);
+ if(Math.abs(x+z)%300==100){box(70,.3,70,mat(0x4f9a4a),x,.15,z);for(let i=0;i<9;i++){const tx=x-25+i%3*25,tz=z-25+Math.floor(i/3)*25;box(1,4,1,mat(0x6b4a2b),tx,2,tz);const c=new T.Mesh(new T.SphereGeometry(4,7,6),mat(0x2f7a3a));c.position.set(tx,6,tz);scene.add(c)}solids.push([x,z,27,27]);continue}
+ for(const a of[-18,18])for(const b of[-18,18]){const h=12+R()*(Math.hypot(x,z)<200?60:18);box(30,h,30,fronts[Math.floor(R()*5)],x+a,h/2,z+b)}
+ solids.push([x,z,33,33])}
+for(let i=0;i<28;i++){const a=i/28*6.28,h=80+R()*90,m=new T.Mesh(new T.ConeGeometry(110,h,6),mat(0x52708a));m.position.set(Math.cos(a)*600,h/2-5,Math.sin(a)*600);scene.add(m)}
+const red=mat(0x300000,{emissive:0xff0000}),green=mat(0x003000,{emissive:0x00ff44}),lampZ=[],lampX=[];
+for(let x=-300;x<=300;x+=100)for(let z=-300;z<=300;z+=100){box(.4,6,.4,road,x-11,3,z-11);lampZ.push(box(1,1,1,red,x-11,6.5,z-11));lampX.push(box(1,1,1,green,x-11,5.3,z-11))}
+// vehicles
+const glass=mat(0x1b2a3a,{metalness:.8,roughness:.1}),tyre=mat(0x111111),head=mat(0xffffee,{emissive:0xffffcc}),tail=mat(0x550000,{emissive:0xaa0000});
+function car(colour,len=4.6,tall=.8){
+ const g=new T.Group(),p=mat(colour,{metalness:.6,roughness:.25});
+ g.body=box(2.2,tall,len,p,0,.5+tall/2,0,g);g.cab=box(2,.8,len*.5,glass,0,.9+tall,-.3,g);g.roof=box(2.02,.1,len*.4,p,0,1.35+tall,-.3,g);
+ for(const x of[-1.1,1.1])for(const z of[-len*.32,len*.32]){const w=new T.Mesh(new T.CylinderGeometry(.48,.48,.35,12),tyre);w.rotation.z=Math.PI/2;w.position.set(x,.48,z);g.add(w)}
+ for(const x of[-.7,.7]){box(.5,.2,.1,head,x,1,len/2,g);box(.5,.2,.1,tail,x,1,-len/2,g)}
+ scene.add(g);return g}
+const paints=[0x15171c,0xc8202c,0x1f5fd0,0xf0f0f0,0xffb020];
+const me=car(paints[save.paint]);
+const wheel3=new T.Mesh(new T.TorusGeometry(.32,.05,8,24),tyre);wheel3.position.set(.45,1.55,.55);me.add(wheel3);
+const dash3=box(2,.25,.4,tyre,0,1.32,.85,me);
+const traffic=[];
+for(let i=0;i<36;i++){const big=i%9==0,c=car([0xdddddd,0x3366aa,0xaa3333,0x444444,0xddaa22][i%5],big?9:4.4,big?2:.8);
+ traffic.push({m:c,z:i%2==0,road:(Math.floor(R()*7)-3)*100,d:R()<.5?1:-1,p:R()*600-300,v:0,max:9+R()*7})}
+const beam=new T.Mesh(new T.CylinderGeometry(5,5,30,20,1,true),new T.MeshBasicMaterial({color:0xffb020,transparent:true,opacity:.35,side:2}));scene.add(beam);
+const rainGeo=new T.BufferGeometry(),pts=[];for(let i=0;i<900;i++)pts.push(R()*80-40,R()*30,R()*80-40);
+rainGeo.setAttribute('position',new T.Float32BufferAttribute(pts,3));const rain=new T.Points(rainGeo,new T.PointsMaterial({color:0xaaccff,size:.25}));scene.add(rain);
+const envs=[['#8cc4f0',.8,.8,0,900],['#f09a68',.6,.6,.25,800],['#0b1230',.3,.15,.8,600],['#8a949e',.6,.3,.2,220]];let env=0;
+function setEnv(i){env=i;const[c,h,s,e,f]=envs[i];scene.background=new T.Color(c);scene.fog=new T.Fog(c,60,f);hemi.intensity=h;sun.intensity=s;fronts.forEach(m=>m.emissiveIntensity=e*.5);rain.visible=i==3}
+// missions: name, x, z, seconds, type, weather
+const L=[['Learn the controls',-5,100,60],['City traffic',-105,200,80],['Parking challenge',115,115,80,'park'],['Obey the lights',195,-95,100,'law'],['Highway run',-295,-280,90],['Reverse parking',-85,15,80,'rev'],['Night drive',205,205,90,0,2],['Rain drive',-200,-105,90,0,3],['Long distance',295,295,110],['Advanced test',-285,285,110,'law',3]];
+let x,z,h,v,gear,steer=0,gas=0,brake=0,hand=0,view=0,mission=null,time,crash,cool=0,run=false,reversed,t=0,last=performance.now();
+const reset=()=>{x=-5;z=-20;h=0;v=0;gear='D';$('gear').textContent=gear};reset();
+let ac,osc,vol;
+function sound(){if(ac)return ac.resume();try{ac=new AudioContext();osc=ac.createOscillator();vol=ac.createGain();osc.type='sawtooth';vol.gain.value=0;osc.connect(vol).connect(ac.destination);osc.start()}catch(e){ac=null}}
+function start(m){
+ save.name=$('name').value.trim();if(!save.name){$('name').placeholder='Type your name first';return $('name').focus()}
+ store();sound();reset();mission=null;crash=0;reversed=false;setEnv(0);
+ if(m){const l=L[(save.level-1)%10],extra=Math.floor((save.level-1)/10);mission={n:l[0],x:l[1],z:l[2],max:l[3]*Math.max(.6,1-extra*.1),type:l[4]};time=mission.max;setEnv(l[5]||0)}
+ $('menu').hidden=true;run=true}
+function finish(ok){
+ run=false;let text='Time is up. Try again.';
+ if(ok){const stars=1+(time>mission.max*.3)+(crash==0),xp=stars*100;save.xp+=xp;save.stars[save.level]=stars;text=`Level ${save.level} complete ${'⭐'.repeat(stars)} +${xp} XP`;save.level++;store()}
+ $('msg').textContent=`${save.name}: ${text}`;$('play').textContent=ok?'Next mission':'Retry mission';$('menu').hidden=false;if(vol)vol.gain.value=0}
+const hit=why=>{if(cool<=0){crash++;cool=1.5;if(mission)time-=5}v*=-.3};
+function update(d){
+ t+=d;cool-=d;
+ const zGreen=t%16<8;lampZ.forEach(l=>l.material=zGreen?green:red);lampX.forEach(l=>l.material=zGreen?red:green);
+ const dir=gear=='R'?-1:1;
+ if(gear!='P')v+=dir*gas*(13-Math.abs(v)*.22)*d;
+ const slow=(brake*25+hand*18+(gear=='P'?30:0)+1.5)*d;v=Math.abs(v)<slow?0:v-Math.sign(v)*slow;
+ v=Math.max(-10,Math.min(50,v));
+ h-=steer*v/(1+Math.abs(v)*(env==3?.11:.075))*d*(hand?1.6:1)*.35;
+ const ox=x,oz=z;x+=Math.sin(h)*v*d;z+=Math.cos(h)*v*d;
+ if(Math.abs(x)>308||Math.abs(z)>308||solids.some(([a,b,w,k])=>Math.abs(x-a)<w+1.5&&Math.abs(z-b)<k+1.5)){x=ox;z=oz;hit()}
+ const near=n=>Math.round(n/100)*100,inside=(a,b)=>Math.abs(a-near(a))<10&&Math.abs(b-near(b))<10;
+ if(mission&&mission.type=='law'&&inside(x,z)&&!inside(ox,oz)){const alongZ=Math.abs(Math.cos(h))>.7;if(alongZ!=zGreen){time-=10;crash++}}
+ for(const c of traffic){
+  const next=c.d>0?Math.ceil((c.p+13)/100)*100-13:Math.floor((c.p-13)/100)*100+13,gap=(next-c.p)*c.d;
+  let stop=c.z!=zGreen&&gap<12&&gap>0;
+  const px=c.z?c.road-c.d*5:c.p,pz=c.z?c.p:c.road+c.d*5;
+  const ahead=((c.z?z:x)-c.p)*c.d,side=c.z?x-px:z-pz;
+  if(ahead>0&&ahead<12&&Math.abs(side)<3)stop=true;
+  if(traffic.some(o=>o!=c&&o.z==c.z&&o.road==c.road&&o.d==c.d&&(o.p-c.p)*c.d>0&&(o.p-c.p)*c.d<14))stop=true;
+  c.v+=((stop?0:c.max)-c.v)*Math.min(1,d*(stop?6:1));c.p+=c.v*c.d*d;if(Math.abs(c.p)>305)c.p=-305*c.d;
+  c.m.position.set(px,0,pz);c.m.rotation.y=c.z?(c.d>0?0:Math.PI):c.d*Math.PI/2;
+  if(Math.hypot(px-x,pz-z)<3.6){x=ox;z=oz;hit()}}
+ beam.visible=!!mission;
+ if(mission){time-=d;beam.position.set(mission.x,15,mission.z);
+  const there=Math.hypot(x-mission.x,z-mission.z)<6;
+  if(!there)reversed=false;else if(v<-.5)reversed=true;
+  const done=mission.type=='park'?gear=='P':mission.type=='rev'?gear=='P'&&reversed:true;
+  if(there&&done)finish(true);else if(time<=0)finish(false)}
+}
+function draw(){
+ me.position.set(x,0,z);me.rotation.y=h;
+ const inCar=view==1;me.roof.visible=me.cab.visible=!inCar;me.body.visible=view!=2;wheel3.visible=dash3.visible=inCar;wheel3.rotation.z=steer*1.8;
+ const f=new T.Vector3(Math.sin(h),0,Math.cos(h)),p=new T.Vector3(x,0,z);
+ const at=(a,y)=>p.clone().addScaledVector(f,a).setY(y);
+ if(view==0){cam.position.lerp(at(-12,5.5),.12);cam.lookAt(at(6,1.5))}
+ else if(view==1){const s=at(-.5,2.15);s.x+=f.z*.45;s.z-=f.x*.45;cam.position.copy(s);cam.lookAt(s.clone().addScaledVector(f,10).setY(1.6))}
+ else{cam.position.copy(at(2.6,1.3));cam.lookAt(at(20,1.2))}
+ rain.position.set(x,0,z);if(rain.visible){const a=rainGeo.attributes.position;for(let i=0;i<900;i++)a.setY(i,(a.getY(i)+29.3)%30);a.needsUpdate=true}
+ const g=$('map').getContext('2d');g.clearRect(0,0,112,112);g.save();g.translate(56,56);g.rotate(h+Math.PI);g.scale(.45,.45);g.translate(-x,-z);
+ g.fillStyle='#778';for(let k=-300;k<=300;k+=100){g.fillRect(k-8,-300,16,600);g.fillRect(-300,k-8,600,16)}
+ if(mission){g.fillStyle='#ffb020';g.beginPath();g.arc(mission.x,mission.z,12,0,7);g.fill()}
+ g.restore();g.fillStyle='#fff';g.beginPath();g.moveTo(56,48);g.lineTo(61,62);g.lineTo(51,62);g.fill();
+ const kmh=Math.round(Math.abs(v)*3.6),rpm=Math.round((800+(Math.abs(v)%12)*380+gas*900)/100)*100;
+ $('dash').textContent=`${kmh} km/h | ${rpm} rpm | ${gear}`;
+ $('info').textContent=mission?`Level ${save.level}: ${mission.n}. ${mission.type=='park'?'Stop in the gold ring and select P.':mission.type=='rev'?'Back into the gold ring, then select P.':'Reach the gold ring.'} ${Math.ceil(time)}s, ${Math.round(Math.hypot(x-mission.x,z-mission.z))} m, hits ${crash}`:`${save.name}: open world. XP ${save.xp}`;
+ if(vol){osc.frequency.value=rpm/40;vol.gain.value=run?.03:0}
+ ren.render(scene,cam)}
+function loop(now){const d=Math.min(.04,(now-last)/1000);last=now;if(run)update(d);draw();requestAnimationFrame(loop)}
+const hold=(id,fn)=>{const b=$(id);b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);fn(1)};b.onpointerup=b.onpointercancel=()=>fn(0)};
+hold('gas',n=>gas=n);hold('brake',n=>brake=n);hold('hand',n=>hand=n);
+const w=$('wheel');let ox=null;
+const turn=n=>{steer=n;w.style.transform=`rotate(${n*110}deg)`};
+w.onpointerdown=e=>{ox=e.clientX;w.setPointerCapture(e.pointerId)};
+w.onpointermove=e=>{if(ox!==null)turn(Math.max(-1,Math.min(1,(e.clientX-ox)/70)))};
+w.onpointerup=w.onpointercancel=()=>{ox=null;turn(0)};
+$('gear').onclick=()=>{if(Math.abs(v)<1){gear={D:'R',R:'P',P:'D'}[gear];$('gear').textContent=gear}};
+$('cam').onclick=()=>view=(view+1)%3;$('env').onclick=()=>setEnv((env+1)%4);
+$('horn').onclick=()=>{if(!ac)return;const o=ac.createOscillator(),n=ac.createGain();n.gain.value=.1;o.type='square';o.frequency.value=392;o.connect(n).connect(ac.destination);o.start();o.stop(ac.currentTime+.4)};
+$('pause').onclick=()=>{run=false;if(vol)vol.gain.value=0;$('msg').textContent='Paused';$('play').textContent='Play mission';$('menu').hidden=false};
+$('play').onclick=()=>start(true);$('free').onclick=()=>start(false);
+$('paint').onclick=()=>{save.paint=(save.paint+1)%5;me.body.material.color.set(paints[save.paint]);me.roof.material=me.body.material;store()};
+const key=(e,n)=>{const k=e.key;if(k=='ArrowUp')gas=n;if(k=='ArrowDown')brake=n;if(k=='ArrowLeft')turn(-n);if(k=='ArrowRight')turn(n)};
+onkeydown=e=>key(e,1);onkeyup=e=>key(e,0);
+$('name').value=save.name;setEnv(1);requestAnimationFrame(loop);
+</script></body></html>
